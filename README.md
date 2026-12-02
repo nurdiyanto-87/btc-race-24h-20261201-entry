@@ -14,7 +14,8 @@ of paper money.
   gave back more upside than it saved.
 - **Exit:** a 100 bps trailing stop from the highest close since entry, or
   the 20-bar EMA falling 20 bps back below the 240-bar EMA, whichever comes
-  first.
+  first. Once the position is 300 bps above its fill, the trailing stop
+  tightens to 60 bps so a large open profit is not given back.
 - **Cool-down:** 30 bars after a full exit before re-entering.
 - **Insurance trade:** if no buy has ever filled by bar 1320, a $100
   position is opened so the entry always clears the one-trade guardrail.
@@ -25,9 +26,9 @@ Local grade of the frozen dev window (1,440 one-minute bars):
 
 | Metric | Value |
 |---|---|
-| Net PnL | **+$33.66** |
+| Net PnL | **+$36.10** |
 | Filled trades | 2 |
-| Max drawdown | 1.01% |
+| Max drawdown | 0.81% |
 | Orders rejected | 0 |
 | Determinism | two runs, byte-identical action logs |
 
