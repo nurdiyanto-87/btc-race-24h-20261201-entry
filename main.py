@@ -20,8 +20,10 @@ up to ~1.3%), so the bot waits for a slow, confirmed trend and rides it:
     position rides until an exit fires.
   * Exit: a 100 bps trailing stop from the highest close since entry, or
     the 20-bar EMA falling 20 bps back below the 240-bar EMA, whichever
-    comes first. On the previous 24 h window (a -2.8% day) the same rules
-    exit early and lose only ~$1.2 instead of riding the fall.
+    comes first. Once the position is 300 bps above its fill the stop
+    tightens to 60 bps, so a large open profit is not given back waiting
+    for the slow EMA cross. On the previous 24 h window (a -2.8% day) the
+    same rules exit early and lose only ~$1.2 instead of riding the fall.
   * Cool-down: after a full exit the bot waits 30 bars before it may
     re-enter, so a trailing-stop exit is never re-bought on the next bar
     into the same chop.
@@ -32,8 +34,8 @@ up to ~1.3%), so the bot waits for a slow, confirmed trend and rides it:
 
 Numbers on the frozen dev window (faithful local replay of the kit
 harness, per-bar pool depth, exact fill math, run through the real bot
-over the protocol): net PnL +$33.66, 2 filled trades, maximum drawdown
-1.01%, no order ever rejected, and two runs produce identical results.
+over the protocol): net PnL +$36.10, 2 filled trades, maximum drawdown
+0.81%, no order ever rejected, and two runs produce identical results.
 
 Deterministic: integer math only, no randomness, no wall clock, no
 environment reads, no files. The only state is the two EMAs, the
@@ -54,6 +56,8 @@ SLOW_LEN = 240               # slow EMA length (bars)
 ENTER_GAP_BPS = 40           # enter when fast EMA is this far above slow EMA
 EXIT_GAP_BPS = 20            # exit when fast EMA falls this far below slow EMA
 TRAIL_BPS = 100              # trailing stop from the highest close since entry
+RATCHET_GAIN_BPS = 300       # once the position is this far above its fill...
+RATCHET_TRAIL_BPS = 60       # ...tighten the trailing stop to this (protect open profit)
 REST_BARS = 30               # bars to wait after a full exit before re-entering
 LAST_RESORT_BAR = 1320       # open the $100 insurance trade if nothing filled
 LAST_RESORT_USDC = 100_000_000   # $100 in USDC quote units (6 decimals)
@@ -111,8 +115,16 @@ class SlowAscent:
         if self.holding:
             if close > self.highest_close:
                 self.highest_close = close
-            # Trailing stop first, then the EMA cross back down.
-            if close * 10000 < self.highest_close * (10000 - TRAIL_BPS):
+            # Trailing stop first, then the EMA cross back down. Once the
+            # position is deep in profit, tighten the stop: on the dev
+            # window the plain 100 bps stop let the one trade give back
+            # 85 bps from its peak before the slow EMA exit fired, while a
+            # 60 bps stop early in a trade whipsaws (a flat 60 bps trail
+            # loses money). So the tight stop only arms past +300 bps.
+            trail_bps = TRAIL_BPS
+            if close * 10000 >= self.entry_price * (10000 + RATCHET_GAIN_BPS):
+                trail_bps = RATCHET_TRAIL_BPS
+            if close * 10000 < self.highest_close * (10000 - trail_bps):
                 return [{"side": "sell", "symbol": SYMBOL, "qty": qty,
                          "max_slippage_bps": EXIT_SLIPPAGE_BPS}]
             if self.fast * 10000 < self.slow * (10000 - EXIT_GAP_BPS):
